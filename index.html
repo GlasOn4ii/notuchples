@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Suicidal Addiction | Ролевая система</title>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; transition: all 0.2s ease; }
+        body {
+            font-family: 'Segoe UI', 'Inter', system-ui, sans-serif;
+            background: #0b0b1a;
+            color: #f0f0f0;
+            overflow-x: hidden;
+            position: relative;
+            min-height: 100vh;
+        }
+        .mouse-glow {
+            position: fixed;
+            width: 180px;
+            height: 180px;
+            background: radial-gradient(circle, var(--primary-glow, rgba(156, 39, 176, 0.25)) 0%, rgba(0,0,0,0) 70%);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%);
+            transition: 0.05s linear;
+            filter: blur(8px);
+        }
+        .bg-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+        .app-container { position: relative; z-index: 10; max-width: 1300px; margin: 0 auto; padding: 20px; }
+        :root { --primary: #9c27b0; --primary-light: #ce93d8; --primary-glow: rgba(156, 39, 176, 0.25); --bg-card: rgba(20, 20, 40, 0.8); --border-glow: rgba(156, 39, 176, 0.4); }
+        .glass-card { background: var(--bg-card); backdrop-filter: blur(12px); border-radius: 28px; border: 1px solid var(--border-glow); padding: 1.2rem; margin-bottom: 1rem; }
+        button, .btn { background: var(--primary); border: none; color: white; padding: 8px 16px; border-radius: 40px; font-weight: bold; cursor: pointer; }
+        button:hover { filter: brightness(1.1); transform: scale(0.97); }
+        input, textarea, select { background: #1e1e2a; border: 1px solid #3a3a4a; border-radius: 20px; padding: 10px 14px; color: white; outline: none; }
+        input:focus, textarea:focus { border-color: var(--primary); }
+        .navbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 30px; }
+        .logo h1 { font-size: 1.8rem; background: linear-gradient(135deg, var(--primary), #fff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .tabs { display: flex; gap: 12px; background: #0f0f1a; padding: 6px; border-radius: 60px; flex-wrap: wrap; }
+        .tab-btn { background: transparent; padding: 8px 22px; border-radius: 40px; font-weight: bold; cursor: pointer; }
+        .tab-btn.active { background: var(--primary); color: white; box-shadow: 0 0 8px var(--primary); }
+        .user-panel { display: flex; align-items: center; gap: 15px; background: #0f0f1a; padding: 6px 16px; border-radius: 60px; flex-wrap: wrap; }
+        .avatar-sm { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid var(--primary); cursor: pointer; }
+        .settings-icon { cursor: pointer; background: #2a2a3a; padding: 6px 12px; border-radius: 40px; }
+        .verified-badge {
+            display: inline-block;
+            width: 18px;
+            height: 18px;
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%233b82f6"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>');
+            background-size: contain;
+            margin-left: 6px;
+            vertical-align: middle;
+        }
+        .role-badge { font-size: 0.7rem; padding: 2px 8px; border-radius: 20px; margin-left: 8px; display: inline-block; }
+        .role-admin { background: #e53935; }
+        .role-owner { background: #ffd700; color: #000; }
+        .profile-roles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; justify-content: center; }
+        .profile-role { font-size: 0.75rem; padding: 4px 10px; border-radius: 20px; background: #2a2a3a; font-weight: bold; }
+        .post-card { border-radius: 28px; margin-bottom: 20px; padding: 1rem; backdrop-filter: blur(8px); cursor: pointer; transition: 0.2s; border: 1px solid rgba(255,255,255,0.05); }
+        .post-card:hover { transform: translateY(-3px); border-color: var(--primary); }
+        .post-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+        .post-detail { background: rgba(15, 15, 25, 0.8); border-radius: 32px; padding: 1.5rem; margin-bottom: 1rem; }
+        .back-btn { margin-bottom: 20px; display: inline-block; }
+        .post-detail-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; }
+        .post-detail-content { margin: 20px 0; line-height: 1.5; white-space: pre-wrap; }
+        .post-chat { margin-top: 30px; border-top: 1px solid var(--border-glow); padding-top: 20px; }
+        .comment-item { background: #1a1a2a; border-radius: 20px; padding: 12px; margin: 8px 0; }
+        .messenger-layout { display: flex; gap: 20px; min-height: 500px; flex-wrap: wrap; }
+        .dialogs-list { width: 280px; background: #0f0f1a; border-radius: 28px; padding: 12px; }
+        .dialog-item { padding: 12px; border-radius: 20px; margin-bottom: 8px; cursor: pointer; background: #1a1a2a; }
+        .chat-area { flex: 1; background: #0f0f1a; border-radius: 28px; display: flex; flex-direction: column; padding: 16px; min-height: 400px; }
+        .messages-list { flex: 1; overflow-y: auto; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+        .message-bubble { background: #2a2a3a; border-radius: 20px; padding: 10px 14px; max-width: 80%; width: fit-content; word-break: break-word; }
+        .my-message { background: var(--primary); align-self: flex-end; }
+        .global-chat { display: flex; flex-direction: column; height: 70vh; }
+        .global-messages { flex: 1; overflow-y: auto; background: #0f0f1a; border-radius: 28px; padding: 16px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px;}
+        .global-message { display: flex; align-items: flex-start; gap: 10px; }
+        .global-message img { width: 36px; height: 36px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
+        .global-message .msg-content { background: #1a1a2a; padding: 10px 14px; border-radius: 20px; max-width: 80%; }
+        .global-message .msg-author { font-weight: bold; color: var(--primary-light); cursor: pointer; margin-bottom: 4px; display: flex; align-items: center; }
+        .global-chat-input { display: flex; gap: 10px; }
+        .global-chat-input input { flex: 1; }
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; z-index: 2000; }
+        .modal-content { background: #141424; border-radius: 40px; padding: 28px; width: 90%; max-width: 700px; text-align: center; max-height: 90vh; overflow-y: auto; border: 1px solid var(--border-glow); }
+        .color-option { display: inline-block; width: 40px; height: 40px; border-radius: 50%; margin: 8px; cursor: pointer; border: 2px solid transparent; }
+        .color-option.selected { border-color: white; transform: scale(1.1); }
+        .toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); background: var(--primary); padding: 12px 24px; border-radius: 60px; z-index: 3000; font-weight: bold; animation: fadeUp 0.3s; }
+        @keyframes fadeUp { from { opacity: 0; bottom: 0; } to { opacity: 1; bottom: 30px; } }
+        .admin-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .admin-table th, .admin-table td { padding: 12px; border-bottom: 1px solid var(--border-glow); text-align: left; }
+        .empty-state { text-align: center; padding: 40px; color: #888; font-style: italic; }
+        @media (max-width: 700px) { .dialogs-list { width: 100%; } .navbar { flex-direction: column; } }
+    </style>
+</head>
+<body>
+<div class="mouse-glow" id="mouseGlow"></div>
+<canvas id="bgCanvas" class="bg-canvas"></canvas>
+
+<div id="loginScreen" class="app-container" style="display: flex; justify-content: center; align-items: center; min-height: 100vh;">
+    <div class="glass-card" style="width: 360px; text-align: center;">
+        <h2>SUICIDAL ADDICTION</h2>
+        <p style="margin-top: 8px; color: #aaa;">войди в бездну</p>
+        <input type="text" id="loginUsername" placeholder="юзер" style="width: 100%; margin: 10px 0;">
+        <input type="password" id="loginPassword" placeholder="пароль" style="width: 100%; margin: 10px 0;">
+        <button id="doLoginBtn" style="width: 100%; margin-top: 10px;">Войти</button>
+        <button id="doRegisterBtn" style="background: #3a3a5a; width: 100%; margin-top: 8px;">Регистрация</button>
+    </div>
+</div>
+
+<div id="mainApp" style="display: none;">
+    <div class="app-container">
+        <div class="navbar">
+            <div class="logo"><h1>SUICIDAL ADDICTION</h1></div>
+            <div class="tabs">
+                <button class="tab-btn active" data-tab="forum">ФОРУМ</button>
+                <button class="tab-btn" data-tab="messages">ЛС</button>
+                <button class="tab-btn" data-tab="globalchat">ГЛОБАЛ ЧАТ</button>
+                <button class="tab-btn" data-tab="admin" id="adminTabBtn" style="display:none;">👑 АДМИН</button>
+            </div>
+            <div class="user-panel">
+                <img id="navAvatar" class="avatar-sm">
+                <span id="navUsername" style="font-weight: bold; cursor: pointer;"></span>
+                <span id="navUserId" style="font-size:0.7rem; opacity:0.7;"></span>
+                <button id="logoutBtn" style="background:#444;">Выйти</button>
+            </div>
+        </div>
+        
+        <div id="forumTab" class="tab-content">
+            <div class="glass-card">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 20px;">
+                    <h2>Форум</h2>
+                    <button id="openCreatePostBtn">➕ Создать пост</button>
+                </div>
+                <div id="forumPostsList"></div>
+            </div>
+        </div>
+
+        <div id="messagesTab" class="tab-content" style="display:none;">
+            <div class="glass-card messenger-layout">
+                <div class="dialogs-list">
+                    <h3>Диалоги</h3>
+                    <div id="dialogsContainer"></div>
+                </div>
+                <div class="chat-area">
+                    <div id="chatMessages" class="messages-list"></div>
+                    <div style="display: flex; gap: 10px;">
+                        <input type="text" id="dmInput" placeholder="Сообщение..." style="flex:1;" disabled>
+                        <button id="sendDmBtn" disabled>Отправить</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="globalchatTab" class="tab-content" style="display:none;">
+            <div class="glass-card global-chat">
+                <h2>Глобальный чат</h2>
+                <div id="globalMessagesContainer" class="global-messages"></div>
+                <div class="global-chat-input">
+                    <input type="text" id="globalInput" placeholder="Написать в глобал...">
+                    <button id="sendGlobalBtn">Отправить</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="adminTab" class="tab-content" style="display:none;"></div>
+        
+        <div id="postViewContainer" style="display:none;">
+            <button class="back-btn btn" id="backToForumBtn">🔙 Назад к форуму</button>
+            <div id="singlePostContent"></div>
+        </div>
+    </div>
+</div>
+
+<div id="userProfileModal" class="modal" style="display:none;">
+    <div class="modal-content" style="max-width: 400px;">
+        <img id="profileAvatar" style="width: 100px; height: 100px; border-radius: 50%; border: 3px solid var(--primary);">
+        <h2 id="profileUsername"></h2>
+        <p>ID: <span id="profileId"></span></p>
+        <div id="profileRolesContainer" class="profile-roles"></div>
+        <button id="profileMsgBtn">Написать сообщение</button>
+        <button id="closeProfileBtn" style="margin-top: 20px; background: #444;">Закрыть</button>
+    </div>
+</div>
+
+<div id="createPostModal" class="modal" style="display:none;">
+    <div class="modal-content">
+        <h3>Создать пост</h3>
+        <input type="text" id="postTitle" placeholder="Заголовок" style="width:100%; margin:10px 0">
+        <textarea id="postContent" placeholder="Содержание" rows="6" style="width:100%;"></textarea>
+        <div id="colorPalette" style="display: flex; flex-wrap: wrap; justify-content: center; margin: 15px 0;">
+            <div class="color-option selected" style="background:#000000;" data-color="#000000"></div>
+            <div class="color-option" style="background:#2d1b2e;" data-color="#2d1b2e"></div>
+            <div class="color-option" style="background:#1b2d2e;" data-color="#1b2d2e"></div>
+            <div class="color-option" style="background:#2e1b1b;" data-color="#2e1b1b"></div>
+        </div>
+        <button id="submitPostBtn" style="width:100%;">Опубликовать</button>
+        <button id="closePostModal" style="margin-top:10px; background:#444; width:100%;">Отмена</button>
+    </div>
+</div>
+
+<script>
+// ========== КОНФИГУРАЦИЯ FIREBASE ==========
+const firebaseConfig = {
+    apiKey: "AIzaSyBYffjqT1q5qGNs6Xsa7EaLH_3VqR-60kg",
+    authDomain: "suicidal-addiction.firebaseapp.com",
+    databaseURL: "https://suicidal-addiction-default-rtdb.firebaseio.com",
+    projectId: "suicidal-addiction",
+    storageBucket: "suicidal-addiction.firebasestorage.app",
+    messagingSenderId: "977212167069",
+    appId: "1:977212167069:web:56f021f197809a8df99574"
+};
+
+// Инициализация
+firebase.initializeApp(firebaseConfig);
+const database = firebase.database();
+
+console.log("✅ Firebase подключен!", database);
+
+// ========== ПЕРЕМЕННЫЕ ==========
+let currentUserId = null;
+let currentUserKey = null;
+let activeTab = 'forum';
+let currentChatPartner = null;
+
+// ========== ВСПОМОГАТЕЛЬНЫЕ ==========
+function showToast(msg, isError = false) {
+    let toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.textContent = msg;
+    if(isError) toast.style.background = '#d32f2f';
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 2500);
+}
+
+function escapeHtml(str) {
+    if(!str) return '';
+    return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));
+}
+
+// ========== ПОЛЬЗОВАТЕЛИ ==========
+async function registerUser(username, password) {
+    const usersRef = database.ref('users');
+    const snapshot = await usersRef.once('value');
+    const users = snapshot.val() || {};
+    
+    for(let key in users) {
+        if(users[key].username === username) return null;
+    }
+    
+    const newUser = {
+        id: Date.now(),
+        username: username,
+        password: btoa(password),
+        avatar: "https://i.pravatar.cc/150?u=" + Date.now(),
+        roles: [],
+        isVerified: false,
+        isBanned: false,
+        createdAt: Date.now()
+    };
+    
+    const newRef = usersRef.push();
+    await newRef.set(newUser);
+    return newUser;
+}
+
+async function loginUser(username, password) {
+    const usersRef = database.ref('users');
+    const snapshot = await usersRef.once('value');
+    const users = snapshot.val() || {};
+    
+    for(let key in users) {
+        const user = users[key];
+        if(user.username === username && atob(user.password) === password) {
+            if(user.isBanned) {
+                showToast("Вы забанены!", true);
+                return null;
+            }
+            return { ...user, firebaseKey: key };
+        }
+    }
+    return null;
+}
+
+async function getUser(userId) {
+    const usersRef = database.ref('users');
+    const snapshot = await usersRef.once('value');
+    const users = snapshot.val() || {};
+    
+    for(let key in users) {
+        if(users[key].id == userId) {
+            return { ...users[key], firebaseKey: key };
+        }
+    }
+    return null;
+}
+
+function getUserDisplayName(user) {
+    if(!user) return "???";
+    let html = `<span onclick="showUserProfile(${user.id})" style="cursor:pointer;">${escapeHtml(user.username)}</span>`;
+    if(user.isVerified) html += '<span class="verified-badge"></span>';
+    if(user.roles.includes('owner')) html += '<span class="role-badge role-owner">ВЛАДЕЛЕЦ</span>';
+    else if(user.roles.includes('admin')) html += '<span class="role-badge role-admin">АДМИН</span>';
+    return html;
+}
+
+// ========== ПОСТЫ ==========
+async function loadPosts() {
+    const snapshot = await database.ref('posts').once('value');
+    const posts = snapshot.val() || {};
+    return Object.values(posts).sort((a,b) => b.id - a.id);
+}
+
+async function createPost(title, content, bgColor) {
+    const post = {
+        id: Date.now(),
+        authorId: currentUserId,
+        title: title,
+        content: content,
+        bgColor: bgColor,
+        comments: [],
+        createdAt: Date.now()
+    };
+    await database.ref('posts/' + post.id).set(post);
+    return post;
+}
+
+async function addComment(postId, text) {
+    const comment = {
+        authorId: currentUserId,
+        text: text,
+        timestamp: Date.now()
+    };
+    const postRef = database.ref('posts/' + postId);
+    const snapshot = await postRef.once('value');
+    const post = snapshot.val();
+    const comments = post.comments || [];
+    comments.push(comment);
+    await postRef.update({ comments: comments });
+}
+
+// ========== ГЛОБАЛ ЧАТ ==========
+async function sendGlobalMessage(text) {
+    const message = {
+        id: Date.now(),
+        authorId: currentUserId,
+        text: text,
+        timestamp: Date.now()
+    };
+    await database.ref('globalMessages/' + message.id).set(message);
+}
+
+async function loadGlobalMessages() {
+    const snapshot = await database.ref('globalMessages').orderByChild('timestamp').limitToLast(100).once('value');
+    const messages = snapshot.val() || {};
+    return Object.values(messages).sort((a,b) => a.timestamp - b.timestamp);
+}
+
+// ========== ЛС ==========
+async function sendPrivateMessage(toId, text) {
+    const message = {
+        id: Date.now(),
+        from: currentUserId,
+        to: toId,
+        text: text,
+        timestamp: Date.now(),
+        read: false
+    };
+    await database.ref('privateMessages/' + message.id).set(message);
+}
+
+async function getConversation(userId1, userId2) {
+    const snapshot = await database.ref('privateMessages').once('value');
+    const messages = snapshot.val() || {};
+    return Object.values(messages).filter(msg => 
+        (msg.from == userId1 && msg.to == userId2) || 
+        (msg.from == userId2 && msg.to == userId1)
+    ).sort((a,b) => a.timestamp - b.timestamp);
+}
+
+async function getDialogs() {
+    const snapshot = await database.ref('privateMessages').once('value');
+    const messages = snapshot.val() || {};
+    const partners = new Set();
+    
+    Object.values(messages).forEach(msg => {
+        if(msg.from == currentUserId) partners.add(msg.to);
+        if(msg.to == currentUserId) partners.add(msg.from);
+    });
+    
+    const dialogs = [];
+    for(let pid of partners) {
+        const user = await getUser(pid);
+        if(user) dialogs.push(user);
+    }
+    return dialogs;
+}
+
+// ========== UI ==========
+async function renderForum() {
+    const posts = await loadPosts();
+    let html = '';
+    for(let p of posts) {
+        const author = await getUser(p.authorId);
+        html += `
+        <div class="post-card" style="background: ${p.bgColor}" onclick="openPost(${p.id})">
+            <div class="post-header">
+                <img src="${author?.avatar || 'https://i.pravatar.cc/150'}" class="avatar-sm">
+                <div>${getUserDisplayName(author)}</div>
+                <div style="margin-left:auto">💬 ${p.comments?.length || 0}</div>
+            </div>
+            <h3>${escapeHtml(p.title)}</h3>
+            <div style="opacity:0.8">${escapeHtml(p.content.substring(0,100))}...</div>
+        </div>`;
+    }
+    document.getElementById('forumPostsList').innerHTML = html || '<div class="empty-state">Нет постов</div>';
+}
+
+async function renderGlobalChat() {
+    const messages = await loadGlobalMessages();
+    let html = '';
+    for(let m of messages) {
+        const author = await getUser(m.authorId);
+        html += `
+        <div class="global-message">
+            <img src="${author?.avatar || 'https://i.pravatar.cc/150'}" onclick="showUserProfile(${author?.id})">
+            <div>
+                <div class="msg-author">${getUserDisplayName(author)}</div>
+                <div class="msg-content">${escapeHtml(m.text)}</div>
+            </div>
+        </div>`;
+    }
+    const container = document.getElementById('globalMessagesContainer');
+    container.innerHTML = html;
+    container.scrollTop = container.scrollHeight;
+}
+
+async function renderMessages() {
+    const dialogs = await getDialogs();
+    let dialogsHtml = '';
+    for(let d of dialogs) {
+        dialogsHtml += `<div class="dialog-item" onclick="currentChatPartner=${d.id}; renderMessages()">
+            <b>${escapeHtml(d.username)}</b>
+        </div>`;
+    }
+    document.getElementById('dialogsContainer').innerHTML = dialogsHtml || '<div class="empty-state">Нет диалогов</div>';
+    
+    if(!currentChatPartner) {
+        document.getElementById('chatMessages').innerHTML = '<div class="empty-state">Выберите диалог</div>';
+        document.getElementById('dmInput').disabled = true;
+        document.getElementById('sendDmBtn').disabled = true;
+        return;
+    }
+    
+    document.getElementById('dmInput').disabled = false;
+    document.getElementById('sendDmBtn').disabled = false;
+    
+    const messages = await getConversation(currentUserId, currentChatPartner);
+    const partner = await getUser(currentChatPartner);
+    let chatHtml = `<div style="text-align:center; padding:10px;">Чат с ${escapeHtml(partner?.username)}</div>`;
+    for(let m of messages) {
+        const isMe = m.from == currentUserId;
+        chatHtml += `<div class="message-bubble ${isMe ? 'my-message' : ''}">${escapeHtml(m.text)}</div>`;
+    }
+    const container = document.getElementById('chatMessages');
+    container.innerHTML = chatHtml;
+    container.scrollTop = container.scrollHeight;
+}
+
+async function renderAdminPanel() {
+    const user = await getUser(currentUserId);
+    if(!user.roles.includes('admin') && !user.roles.includes('owner')) {
+        document.getElementById('adminTab').innerHTML = '<div class="glass-card">Доступ запрещен</div>';
+        return;
+    }
+    
+    const snapshot = await database.ref('users').once('value');
+    const users = snapshot.val() || {};
+    let html = `<div class="glass-card"><h2>Админ-панель</h2>
+    <table class="admin-table"><tr><th>ID</th><th>Юзер</th><th>Роли</th><th>Действия</th></tr>`;
+    
+    for(let key in users) {
+        const u = users[key];
+        html += `<tr>
+            <td>${u.id}</td>
+            <td>${escapeHtml(u.username)}</td>
+            <td>${u.roles.join(', ') || 'user'}</td>
+            <td>
+                <button onclick="makeAdmin(${u.id})" style="background:#ff9800">Дать админа</button>
+                <button onclick="banUser(${u.id})" style="background:#d32f2f">Бан</button>
+            </td>
+        </tr>`;
+    }
+    html += `</table></div>`;
+    document.getElementById('adminTab').innerHTML = html;
+}
+
+// ========== ЭКШЕНЫ ==========
+window.makeAdmin = async function(userId) {
+    const usersRef = database.ref('users');
+    const snapshot = await usersRef.once('value');
+    const users = snapshot.val() || {};
+    for(let key in users) {
+        if(users[key].id == userId) {
+            let roles = users[key].roles || [];
+            if(!roles.includes('admin')) roles.push('admin');
+            await usersRef.child(key).update({ roles: roles });
+            showToast('Админ выдан');
+            renderAdminPanel();
+            break;
+        }
+    }
+};
+
+window.banUser = async function(userId) {
+    const usersRef = database.ref('users');
+    const snapshot = await usersRef.once('value');
+    const users = snapshot.val() || {};
+    for(let key in users) {
+        if(users[key].id == userId) {
+            await usersRef.child(key).update({ isBanned: true });
+            showToast('Пользователь забанен');
+            renderAdminPanel();
+            break;
+        }
+    }
+};
+
+window.showUserProfile = async function(userId) {
+    const user = await getUser(userId);
+    if(!user) return;
+    document.getElementById('profileAvatar').src = user.avatar;
+    document.getElementById('profileUsername').innerHTML = getUserDisplayName(user);
+    document.getElementById('profileId').innerText = user.id;
+    document.getElementById('profileRolesContainer').innerHTML = user.roles.map(r => `<span class="profile-role">${r}</span>`).join('');
+    document.getElementById('profileMsgBtn').onclick = () => {
+        document.getElementById('userProfileModal').style.display = 'none';
+        document.querySelector('[data-tab="messages"]').click();
+        currentChatPartner = userId;
+        renderMessages();
+    };
+    document.getElementById('userProfileModal').style.display = 'flex';
+};
+
+window.openPost = async function(postId) {
+    const snapshot = await database.ref('posts/' + postId).once('value');
+    const post = snapshot.val();
+    if(!post) return;
+    
+    const author = await getUser(post.authorId);
+    document.getElementById('forumTab').style.display = 'none';
+    document.getElementById('postViewContainer').style.display = 'block';
+    
+    let commentsHtml = '';
+    for(let c of (post.comments || [])) {
+        const commentAuthor = await getUser(c.authorId);
+        commentsHtml += `<div class="comment-item">
+            <b>${getUserDisplayName(commentAuthor)}</b>
+            <div>${escapeHtml(c.text)}</div>
+        </div>`;
+    }
+    
+    document.getElementById('singlePostContent').innerHTML = `
+    <div class="post-detail" style="background:${post.bgColor}">
+        <div class="post-detail-header">
+            <h3>${escapeHtml(post.title)}</h3>
+            <button onclick="deletePost(${post.id})" style="background:#d32f2f">Удалить</button>
+        </div>
+        <div>Автор: ${getUserDisplayName(author)}</div>
+        <div class="post-detail-content">${escapeHtml(post.content)}</div>
+        <div class="post-chat">
+            <h4>Комментарии</h4>
+            ${commentsHtml}
+            <input type="text" id="commentInput" placeholder="Комментарий..." style="width:100%; margin:10px 0">
+            <button onclick="addCommentToPost(${post.id})">Отправить</button>
+        </div>
+    </div>`;
+};
+
+window.deletePost = async function(postId) {
+    if(confirm('Удалить пост?')) {
+        await database.ref('posts/' + postId).remove();
+        document.getElementById('backToForumBtn').click();
+        renderForum();
+        showToast('Пост удален');
+    }
+};
+
+window.addCommentToPost = async function(postId) {
+    const input = document.getElementById('commentInput');
+    const text = input.value.trim();
+    if(text) {
+        await addComment(postId, text);
+        input.value = '';
+        openPost(postId);
+    }
+};
+
+// ========== НАСТРОЙКА REAL-TIME ==========
+function setupRealtime() {
+    database.ref('globalMessages').on('value', () => {
+        if(activeTab === 'globalchat') renderGlobalChat();
+    });
+    database.ref('posts').on('value', () => {
+        if(activeTab === 'forum') renderForum();
+    });
+    database.ref('privateMessages').on('value', () => {
+        if(activeTab === 'messages') renderMessages();
+    });
+}
+
+// ========== ОБРАБОТЧИКИ ==========
+document.getElementById('doLoginBtn').onclick = async () => {
+    const username = document.getElementById('loginUsername').value.trim();
+    const password = document.getElementById('loginPassword').value.trim();
+    const user = await loginUser(username, password);
+    if(user) {
+        currentUserId = user.id;
+        currentUserKey = user.firebaseKey;
+        document.getElementById('loginScreen').style.display = 'none';
+        document.getElementById('mainApp').style.display = 'block';
+        document.getElementById('navAvatar').src = user.avatar;
+        document.getElementById('navUsername').innerHTML = getUserDisplayName(user);
+        document.getElementById('navUserId').innerText = '#' + user.id;
+        if(user.roles.includes('admin') || user.roles.includes('owner')) {
+            document.getElementById('adminTabBtn').style.display = 'inline-block';
+        }
+        renderForum();
+        setupRealtime();
+        showToast('Добро пожаловать!');
+    } else {
+        showToast('Неверный логин или пароль', true);
+    }
+};
+
+document.getElementById('doRegisterBtn').onclick = async () => {
+    const username = document.getElementById('loginUsername').value.trim();
+    const password = document.getElementById('loginPassword').value.trim();
+    if(username.length < 3) {
+        showToast('Логин минимум 3 символа', true);
+        return;
+    }
+    const user = await registerUser(username, password);
+    if(user) {
+        showToast('Аккаунт создан! Теперь войдите.');
+    } else {
+        showToast('Пользователь уже существует', true);
+    }
+};
+
+document.getElementById('logoutBtn').onclick = () => {
+    currentUserId = null;
+    document.getElementById('loginScreen').style.display = 'flex';
+    document.getElementById('mainApp').style.display = 'none';
+};
+
+document.getElementById('sendGlobalBtn').onclick = async () => {
+    const input = document.getElementById('globalInput');
+    const text = input.value.trim();
+    if(text) {
+        await sendGlobalMessage(text);
+        input.value = '';
+    }
+};
+
+document.getElementById('sendDmBtn').onclick = async () => {
+    const input = document.getElementById('dmInput');
+    const text = input.value.trim();
+    if(text && currentChatPartner) {
+        await sendPrivateMessage(currentChatPartner, text);
+        input.value = '';
+        renderMessages();
+    }
+};
+
+document.getElementById('openCreatePostBtn').onclick = () => {
+    document.getElementById('createPostModal').style.display = 'flex';
+};
+
+document.getElementById('closePostModal').onclick = () => {
+    document.getElementById('createPostModal').style.display = 'none';
+};
+
+document.getElementById('submitPostBtn').onclick = async () => {
+    const title = document.getElementById('postTitle').value.trim();
+    const content = document.getElementById('postContent').value.trim();
+    if(title && content) {
+        await createPost(title, content, selectedColor);
+        document.getElementById('postTitle').value = '';
+        document.getElementById('postContent').value = '';
+        document.getElementById('createPostModal').style.display = 'none';
+        renderForum();
+        showToast('Пост создан!');
+    } else {
+        showToast('Заполните все поля', true);
+    }
+};
+
+document.getElementById('backToForumBtn').onclick = () => {
+    document.getElementById('postViewContainer').style.display = 'none';
+    document.getElementById('forumTab').style.display = 'block';
+    renderForum();
+};
+
+document.getElementById('closeProfileBtn').onclick = () => {
+    document.getElementById('userProfileModal').style.display = 'none';
+};
+
+// Переключение вкладок
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.onclick = () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('.tab-content').forEach(tc => tc.style.display = 'none');
+        document.getElementById('postViewContainer').style.display = 'none';
+        
+        activeTab = btn.dataset.tab;
+        if(activeTab === 'forum') {
+            document.getElementById('forumTab').style.display = 'block';
+            renderForum();
+        } else if(activeTab === 'messages') {
+            document.getElementById('messagesTab').style.display = 'block';
+            renderMessages();
+        } else if(activeTab === 'globalchat') {
+            document.getElementById('globalchatTab').style.display = 'block';
+            renderGlobalChat();
+        } else if(activeTab === 'admin') {
+            document.getElementById('adminTab').style.display = 'block';
+            renderAdminPanel();
+        }
+    };
+});
+
+let selectedColor = '#000000';
+document.querySelectorAll('.color-option').forEach(el => {
+    el.onclick = () => {
+        document.querySelectorAll('.color-option').forEach(c => c.classList.remove('selected'));
+        el.classList.add('selected');
+        selectedColor = el.dataset.color;
+    };
+});
+
+// Мышь и фон
+document.addEventListener('mousemove', (e) => {
+    const glow = document.getElementById('mouseGlow');
+    glow.style.left = e.clientX + 'px';
+    glow.style.top = e.clientY + 'px';
+});
+
+const canvas = document.getElementById('bgCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+function animate() {
+    ctx.fillStyle = '#0b0b1a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    requestAnimationFrame(animate);
+}
+animate();
+
+window.addEventListener('resize', () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+});
+
+console.log("✅ Приложение готово! Firebase база: https://suicidal-addiction-default-rtdb.firebaseio.com/");
+</script>
+</body>
+</html>
